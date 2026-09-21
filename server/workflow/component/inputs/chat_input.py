@@ -25,6 +25,11 @@ class ChatInputComponent(Component):
             info="${WORKFLOW_INPUT_INFO_CONVERSATION_ID}",
         ),
         TextInput(
+            name='message_id',
+            display_name="${WORKFLOW_INPUT_DISPLAYNAME_MESSAGE_ID}",
+            info="${WORKFLOW_INPUT_INFO_MESSAGE_ID}",
+        ),
+        TextInput(
             name='knowledge_id',
             display_name="${WORKFLOW_INPUT_DISPLAYNAME_KNOWLEDGE_ID}",
             info="${WORKFLOW_INPUT_INFO_KNOWLEDGE_ID}",

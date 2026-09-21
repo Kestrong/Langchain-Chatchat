@@ -133,6 +133,7 @@ async def search_engine_chat(query: str = Body(..., description="用户输入", 
                              knowledge_id: str = Body("", description="临时知识库ID"),
                              extra: dict = Body({}, description="额外的属性"),
                              conversation_id: str = Body("", description="对话框ID"),
+                             message_id: str = Body("", description="消息ID"),
                              search_engine_name: str = Body(..., description="搜索引擎名称", examples=["duckduckgo"]),
                              top_k: int = Body(SEARCH_ENGINE_TOP_K, description="检索结果数量"),
                              history_len: int = Body(-1, description="从数据库中取历史消息的数量"),
@@ -168,6 +169,8 @@ async def search_engine_chat(query: str = Body(..., description="用户输入", 
     chat_type = ChatType.SEARCH_ENGINE_CHAT.value
 
     history = [History.from_data(h) for h in history]
+    if not message_id:
+        message_id = uuid.uuid4().hex
     if not conversation_id:
         conversation_id = uuid.uuid4().hex
     chat_files = unify_chat_files(third_party_files=extra.pop('files', []), knowledge_id=knowledge_id, request=request)
@@ -186,10 +189,10 @@ async def search_engine_chat(query: str = Body(..., description="用户输入", 
 
         callbacks = []
         realtime_token_save = extra.get("realtime_token_save", False)
-        message_id = add_message_to_db(chat_type=chat_type, query=query, tag=tag,
-                                       response='' if realtime_token_save else None,
-                                       conversation_id=conversation_id, store=store_message, assistant_id=assistant_id,
-                                       metadata={'chat_files': chat_files} if chat_files else {}, )
+        add_message_to_db(chat_type=chat_type, query=query, tag=tag, message_id=message_id,
+                          response='' if realtime_token_save else None,
+                          conversation_id=conversation_id, store=store_message, assistant_id=assistant_id,
+                          metadata={'chat_files': chat_files} if chat_files else {}, )
         conversation_callback = ConversationCallbackHandler(model_name=model_name, conversation_id=conversation_id,
                                                             message_id=message_id, query=query, chat_type=chat_type,
                                                             stream=stream, realtime_token_save=realtime_token_save, )

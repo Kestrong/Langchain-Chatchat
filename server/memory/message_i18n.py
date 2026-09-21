@@ -273,6 +273,10 @@ workflow = {
         "zh": "会话ID",
         "en": "Conversation ID"
     },
+    "WORKFLOW_INPUT_DISPLAYNAME_MESSAGE_ID": {
+        "zh": "消息ID",
+        "en": "Message ID"
+    },
     "WORKFLOW_INPUT_DISPLAYNAME_KNOWLEDGE_ID": {
         "zh": "知识ID",
         "en": "Knowledge ID"
@@ -384,6 +388,10 @@ workflow = {
     "WORKFLOW_INPUT_INFO_CONVERSATION_ID": {
         "zh": "聊天的会话ID，如果为空将自动生成",
         "en": "The conversation id of the chat. If empty, will auto created."
+    },
+    "WORKFLOW_INPUT_INFO_MESSAGE_ID": {
+        "zh": "消息的ID，如果为空将自动生成",
+        "en": "The message id of the message. If empty, will auto created."
     },
     "WORKFLOW_INPUT_INFO_KNOWLEDGE_ID": {
         "zh": "附件上传后返回的ID",
