@@ -125,6 +125,7 @@ class LocalLLMComponent(Component):
             if inputs.get("enable_thinking") is not None:
                 extra['enable_thinking'] = inputs.get("enable_thinking")
             conversation_id = state.get("conversation_id")
+            message_id = state.get("message_id")
             knowledge_id = inputs.get("knowledge_id")
             assistant_code = inputs.get("assistant_code")
             assistant_id = -1
@@ -148,7 +149,7 @@ class LocalLLMComponent(Component):
             api_names = inputs.get("api_names")
             api_base_url = api_address()
             data = dict(query=query, extra=extra, conversation_id=conversation_id,
-                        default_value_from_assistant=False, assistant_id=assistant_id,
+                        default_value_from_assistant=False, assistant_id=assistant_id, message_id=message_id,
                         stream=stream, model_name=model_name, knowledge_id=knowledge_id,
                         temperature=temperature, max_tokens=max_tokens, history_len=history_len,
                         top_k=top_k, score_threshold=score_threshold,

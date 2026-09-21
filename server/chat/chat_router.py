@@ -23,6 +23,7 @@ async def chat_router(query: str = Body(..., description="用户输入", example
                       tag: str = Body(default="", description="会话标签"),
                       extra: Dict[str, Any] = Body({}, description="额外的属性"),
                       conversation_id: str = Body("", description="对话框ID"),
+                      message_id: str = Body("", description="消息ID"),
                       assistant_id: int = Body(-1, description="助手ID"),
                       knowledge_id: str = Body("", description="临时知识库ID"),
                       knowledge_base_names: List[str] = Body([], description="知识库名称", examples=[["samples"]]),
@@ -65,12 +66,12 @@ async def chat_router(query: str = Body(..., description="用户输入", example
     if chat_type == ChatType.WORKFLOW_CHAT.value or (workflow_config is not None and len(workflow_config) > 0):
         return await do_workflow_chat(query=query, stream=stream, assistant_id=assistant_id, knowledge_id=knowledge_id,
                                       conversation_id=conversation_id, extra=extra, store_message=store_message,
-                                      workflow_config=workflow_config, tag=tag, request=request)
+                                      message_id=message_id, workflow_config=workflow_config, tag=tag, request=request)
     return await do_chat_router(query=query, chat_type=chat_type, extra=extra, conversation_id=conversation_id,
                                 assistant_id=assistant_id, assistant=assistant, knowledge_id=knowledge_id,
                                 knowledge_base_names=knowledge_base_names, search_engine_name=search_engine_name,
                                 top_k=top_k, score_threshold=score_threshold, history_len=history_len, history=history,
-                                stream=stream, model_name=model_name, tag=tag, top_p=top_p,
+                                stream=stream, model_name=model_name, tag=tag, top_p=top_p, message_id=message_id,
                                 temperature=temperature, max_tokens=max_tokens, prompt_name=prompt_name,
                                 store_message=store_message, split_result=split_result, tool_names=tool_names,
                                 request=request, background_tasks=background_tasks)
@@ -102,6 +103,7 @@ async def do_chat_router(query: str,
                          tag: str = "",
                          extra: Dict[str, Any] = None,
                          conversation_id: str = None,
+                         message_id: str = None,
                          assistant_id: int = -1,
                          assistant: dict = None,
                          default_value_from_assistant: bool = True,
@@ -167,7 +169,7 @@ async def do_chat_router(query: str,
                                         history_len=history_len, history=history, stream=stream, model_name=model_name,
                                         temperature=temperature, max_tokens=max_tokens, prompt_name=prompt_name,
                                         split_result=split_result, tag=tag, extra=extra, top_p=top_p, request=request,
-                                        knowledge_id=knowledge_id)
+                                        knowledge_id=knowledge_id, message_id=message_id)
 
     elif chat_type == ChatType.AGENT_CHAT.value or tool_names:
 
@@ -175,7 +177,7 @@ async def do_chat_router(query: str,
                                 model_name=model_name, temperature=temperature, tool_names=tool_names,
                                 conversation_id=conversation_id, extra=extra, top_p=top_p, knowledge_id=knowledge_id,
                                 store_message=store_message, max_tokens=max_tokens, prompt_name=prompt_name,
-                                assistant_id=assistant_id, tag=tag, request=request, )
+                                assistant_id=assistant_id, tag=tag, request=request, message_id=message_id, )
 
     elif chat_type == ChatType.KNOWLEDGE_BASE_CHAT.value or knowledge_base_names:
 
@@ -185,7 +187,7 @@ async def do_chat_router(query: str,
                                          stream=stream, model_name=model_name, temperature=temperature, tag=tag,
                                          max_tokens=max_tokens, prompt_name=prompt_name, store_message=store_message,
                                          top_p=top_p, background_tasks=background_tasks, request=request,
-                                         knowledge_id=knowledge_id)
+                                         knowledge_id=knowledge_id, message_id=message_id)
 
     elif chat_type == ChatType.COMPLETION.value:
 
@@ -199,4 +201,4 @@ async def do_chat_router(query: str,
                           history_len=history_len, history=history, stream=stream, request=request,
                           model_name=model_name, temperature=temperature, max_tokens=max_tokens,
                           prompt_name=prompt_name, store_message=store_message, assistant_id=assistant_id,
-                          knowledge_id=knowledge_id)
+                          knowledge_id=knowledge_id, message_id=message_id)

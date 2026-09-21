@@ -59,6 +59,7 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
                knowledge_id: str = Body("", description="临时知识库ID"),
                extra: dict = Body({}, description="额外的属性"),
                conversation_id: str = Body("", description="对话框ID"),
+               message_id: str = Body("", description="消息ID"),
                history_len: int = Body(-1, description="从数据库中取历史消息的数量"),
                history: Union[int, List[History]] = Body([],
                                                          description="历史对话，设为一个整数可以从数据库中读取历史消息",
@@ -76,7 +77,8 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
                store_message: bool = Body(True, description="是否保存消息到数据库"),
                request: Request = None
                ):
-    message_id = uuid.uuid4().hex
+    if not message_id:
+        message_id = uuid.uuid4().hex
     if not conversation_id:
         conversation_id = uuid.uuid4().hex
     chat_files = unify_chat_files(third_party_files=extra.pop('files', []), knowledge_id=knowledge_id, request=request)

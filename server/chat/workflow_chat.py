@@ -37,6 +37,7 @@ async def workflow_chat(query: str = Body(..., description="用户输入", examp
                         stream: bool = Body(False, description="流式输出"),
                         extra: dict = Body({}, description="额外的属性"),
                         conversation_id: str = Body("", description="对话框ID"),
+                        message_id: str = Body("", description="消息ID"),
                         knowledge_id: str = Body("", description="临时知识库ID"),
                         store_message: bool = Body(True, description="是否保存消息到数据库"),
                         request: Request = None,
@@ -46,8 +47,9 @@ async def workflow_chat(query: str = Body(..., description="用户输入", examp
         assistant = get_assistant_detail_from_db(assistant_id=assistant_id)
     workflow_config = assistant.get("workflow_config", {})
     return await do_workflow_chat(query=query, stream=stream, assistant_id=assistant_id, extra=extra,
-                                  conversation_id=conversation_id, knowledge_id=knowledge_id, tag=tag,
-                                  store_message=store_message, workflow_config=workflow_config, request=request, )
+                                  message_id=message_id, conversation_id=conversation_id, knowledge_id=knowledge_id,
+                                  tag=tag, store_message=store_message, workflow_config=workflow_config,
+                                  request=request, )
 
 
 async def do_workflow_chat(query: str,
@@ -57,6 +59,7 @@ async def do_workflow_chat(query: str,
                            stream: bool = False,
                            workflow_config: dict = {},
                            conversation_id: str = None,
+                           message_id: str = None,
                            knowledge_id: str = "",
                            store_message: bool = True,
                            request: Request = None,
@@ -65,7 +68,8 @@ async def do_workflow_chat(query: str,
         return BaseResponse(code=500, msg=Message_I18N.API_PARAM_NOT_PRESENT.value.format(
             name="workflow_config"))
     origin_query = query
-    message_id = uuid.uuid4().hex
+    if not message_id or isinstance(message_id, Body):
+        message_id = uuid.uuid4().hex
     if not conversation_id:
         conversation_id = uuid.uuid4().hex
 
@@ -104,8 +108,9 @@ async def do_workflow_chat(query: str,
                               store=store_message, message_id=message_id, assistant_id=assistant_id)
             nodes = workflow_config.get("nodes", [])
             edges = workflow_config.get("edges", [])
-            state = {"query": origin_query, "conversation_id": conversation_id, "store_message": store_message,
-                     "assistant_id": assistant_id, "knowledge_id": knowledge_id, "extra": extra, "tag": tag}
+            state = {"query": origin_query, "conversation_id": conversation_id, "message_id": message_id,
+                     "store_message": store_message, "assistant_id": assistant_id, "knowledge_id": knowledge_id,
+                     "extra": extra, "tag": tag}
             workflow_engine = WorkflowEngine(workflow_id=str(assistant_id), config=workflow_config.get("config", {}),
                                              nodes=nodes, edges=edges, queue=queue, context=context, state=state,
                                              stream=stream)

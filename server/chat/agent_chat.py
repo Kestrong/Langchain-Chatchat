@@ -32,6 +32,7 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
                      assistant_id: int = Body(-1, description="助手ID"),
                      knowledge_id: str = Body("", description="临时知识库ID"),
                      conversation_id: str = Body("", description="对话框ID"),
+                     message_id: str = Body("", description="消息ID"),
                      history_len: int = Body(-1, description="从数据库中取历史消息的数量"),
                      history: List[History] = Body([],
                                                    description="历史对话",
@@ -51,6 +52,8 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
                      store_message: bool = Body(True, description="是否保存消息到数据库"),
                      request: Request = None
                      ):
+    if not message_id:
+        message_id = uuid.uuid4().hex
     if not conversation_id:
         conversation_id = uuid.uuid4().hex
     customize_agent_type = extra.get("customize_agent_type") if extra else None
@@ -85,9 +88,9 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
             max_tokens = None
 
         callbacks = [callback]
-        message_id = add_message_to_db(chat_type=chat_type, query=query, conversation_id=conversation_id, tag=tag,
-                                       store=store_message, assistant_id=assistant_id,
-                                       metadata={'chat_files': chat_files} if chat_files else {}, )
+        add_message_to_db(chat_type=chat_type, query=query, conversation_id=conversation_id, tag=tag,
+                          store=store_message, assistant_id=assistant_id, message_id=message_id,
+                          metadata={'chat_files': chat_files} if chat_files else {}, )
         conversation_callback = ConversationCallbackHandler(model_name=model_name, conversation_id=conversation_id,
                                                             message_id=message_id, chat_type=chat_type,
                                                             query=query, agent=True, stream=stream)
