@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from typing import List, Dict, Literal
 
 import requests
@@ -76,6 +77,7 @@ class HaiCuiRAGWorker(ApiModelWorker):
         mark = f'###[{self.model_names[0]}]###'
         text = ''
         origin_text = ''
+        grouped_docs = {}
         try:
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug(f"请求haicuirag-api接口参数: {payload}")
@@ -102,7 +104,6 @@ class HaiCuiRAGWorker(ApiModelWorker):
                             reference = json_data.get("reference") or {}
                             docs = reference.get("doc_aggs") or []
                             chunks = reference.get("chunks") or []
-                            grouped_docs = {}
                             for doc in docs:
                                 key = doc.get('doc_id')
                                 if key not in grouped_docs:
@@ -122,14 +123,16 @@ class HaiCuiRAGWorker(ApiModelWorker):
                                 sub_answer = answer[len(origin_text):]
                             else:
                                 sub_answer = answer
+                            sub_answer = re.sub(r' ?##\d+\$\$', '', sub_answer)
                             origin_text += sub_answer
                             inner_json = {"conversation_id": session_id, "message_id": message_id, "answer": sub_answer}
-                            if grouped_docs:
-                                inner_json["docs"] = list(grouped_docs.values())
                             text += json.dumps(inner_json, ensure_ascii=False)
                             yield {"error_code": 0, "text": text}
                         except json.JSONDecodeError:
                             pass
+                if grouped_docs:
+                    text += json.dumps({"docs": list(grouped_docs.values())}, ensure_ascii=False)
+                    yield {"error_code": 0, "text": text}
         except Exception as e:
             logger.error(f"调用haicuirag-api接口异常: {e}")
             if text == '':
