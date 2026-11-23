@@ -216,6 +216,20 @@ ONLINE_LLM_MODEL = {
             # "truncate_mark": "</think>"
         }
     },
+    "haicuirag-api": {
+        "api_proxy": "http://ip:port/api/v1/chats/{chat_id}/completions",
+        "api_key": "xxxxx",
+        "secret_key": "EMPTY",
+        "feedbackUrl": "http://ip:port/api/v1/chats/{chat_id}/sessions/{session_id}/messages/{message_id}/feedback",
+        "provider": "HaiCuiRAGWorker",
+        "role_meta": {
+            "chat_id": "xxxx",
+            "safety_enabled": False,
+            "safety_check_interval": 15,
+            "timeout": 30,
+            "metadata_condition": {}
+        }
+    },
 }
 
 # 在以下字典中修改属性值，以指定本地embedding模型存储位置。支持3种设置方法：

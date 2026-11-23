@@ -23,3 +23,4 @@ from .lingxi_cutover import LingxiCutOverWorker
 from .fastgpt import FastgptWorker
 from .fuxi import FuXiWorker
 from .deepseek import DeepSeekWorker
+from .haicui_rag import HaiCuiRAGWorker
