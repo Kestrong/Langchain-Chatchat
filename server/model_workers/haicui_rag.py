@@ -123,8 +123,8 @@ class HaiCuiRAGWorker(ApiModelWorker):
                                 sub_answer = answer[len(origin_text):]
                             else:
                                 sub_answer = answer
-                            sub_answer = re.sub(r' ?##\d+\$\$', '', sub_answer)
                             origin_text += sub_answer
+                            sub_answer = re.sub(r' ?##\d+\$\$', '', sub_answer)
                             inner_json = {"conversation_id": session_id, "message_id": message_id, "answer": sub_answer}
                             text += json.dumps(inner_json, ensure_ascii=False)
                             yield {"error_code": 0, "text": text}
