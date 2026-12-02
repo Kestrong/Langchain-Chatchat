@@ -91,10 +91,13 @@ class HaiCuiRAGWorker(ApiModelWorker):
                 for chunk in response.iter_lines():
                     if chunk is None or len(chunk) == 0:
                         continue
-                    chunk = chunk.decode('utf-8')
+                    try:
+                        chunk = chunk.decode('utf-8')
+                    except BaseException:
+                        pass
                     logger.debug(f"接收到流式响应: {chunk}")
                     if chunk.startswith('data:'):
-                        json_str = chunk[6:].strip()
+                        json_str = chunk[5:].strip()
                         try:
                             json_data = json.loads(json_str).get("data")
                             if json_data is None or json_data == True or str(json_data).lower() == 'true':
@@ -119,19 +122,19 @@ class HaiCuiRAGWorker(ApiModelWorker):
                                     continue
                                 grouped_docs[doc_id]["page_content"].append(doc_chunk.get('content'))
                             answer = json_data.get("answer") or ""
+                            answer = re.sub(r' ?##\d+\$\$', '', answer)
                             if answer.startswith(origin_text):
                                 sub_answer = answer[len(origin_text):]
                             else:
                                 sub_answer = answer
                             origin_text += sub_answer
-                            sub_answer = re.sub(r' ?##\d+\$\$', '', sub_answer)
                             inner_json = {"conversation_id": session_id, "message_id": message_id, "answer": sub_answer}
-                            text += json.dumps(inner_json, ensure_ascii=False)
+                            text += mark + json.dumps(inner_json, ensure_ascii=False) + mark
                             yield {"error_code": 0, "text": text}
                         except json.JSONDecodeError:
                             pass
                 if grouped_docs:
-                    text += json.dumps({"docs": list(grouped_docs.values())}, ensure_ascii=False)
+                    text += mark + json.dumps({"docs": list(grouped_docs.values())}, ensure_ascii=False) + mark
                     yield {"error_code": 0, "text": text}
         except Exception as e:
             logger.error(f"调用haicuirag-api接口异常: {e}")
