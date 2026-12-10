@@ -41,7 +41,7 @@ def process_extra(stream: bool, model_name: str, conversation_id: Union[str, Non
         extra["cookie"] = request.headers.get('cookie') if request else None
         if conversation_id:
             apiModelParams = ApiModelParams(messages=[]).load_config(worker_name=model_name)
-            if apiModelParams.provider in ['DifyWorker', 'FuXiWorker', 'QimingWorker', 'HaiCuiRAGWorker']:
+            if apiModelParams.provider in ['DifyWorker']:
                 if not extra.get("conversation_id"):
                     m = filter_message(conversation_id=conversation_id, assistant_id=assistant_id, limit=1,
                                        not_response=False, reverse=True, meta_data_key_exists=['third_conversation_id'])

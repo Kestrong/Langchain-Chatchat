@@ -166,9 +166,6 @@ FSCHAT_MODEL_WORKERS = {
     "qwen-vl-api": {
         "port": 21020,
     },
-    "haicuirag-api": {
-        "port": 21021,
-    },
 }
 
 FSCHAT_CONTROLLER = {

@@ -19,4 +19,3 @@ from .claude import ClaudeWorker
 from .dify import DifyWorker
 from .fastgpt import FastgptWorker
 from .deepseek import DeepSeekWorker
-from .haicui_rag import HaiCuiRAGWorker
