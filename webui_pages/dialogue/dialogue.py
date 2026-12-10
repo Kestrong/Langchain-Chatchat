@@ -11,6 +11,7 @@ from streamlit_modal import Modal
 from configs import (HISTORY_LEN, PROMPT_TEMPLATES, DEFAULT_KNOWLEDGE_BASE, DEFAULT_SEARCH_ENGINE, SUPPORT_AGENT_MODEL)
 from server.agent.tools_select import get_all_tools
 from server.chat.customize_agent.customize_agent_type import customize_agent_types
+from server.knowledge_base.oss import default_oss
 from server.knowledge_base.utils import LOADER_DICT
 from server.memory.message_i18n import Message_I18N
 from server.utils import get_tool_config
@@ -290,6 +291,13 @@ def dialogue_page(api: ApiRequest, is_lite: bool = False):
                     format_func=lambda x: tool_name_map[x],
                     placeholder="无"
                 )
+                oss_api = default_oss()
+                skills = oss_api.list_objects(bucket_name="skills", object_name="", recursive=False)
+                skill_selected = st.multiselect(
+                    label="请选择技能",
+                    options=[skill.rstrip("/") if skill.endswith("/") else skill for skill in skills],
+                    placeholder="无"
+                )
                 selected_customize_agent_type = st.selectbox(
                     "请选择自定义agent类型：",
                     [None] + list(customize_agent_types.keys()),
@@ -377,6 +385,7 @@ def dialogue_page(api: ApiRequest, is_lite: bool = False):
                                         prompt_name=prompt_template_name,
                                         temperature=temperature,
                                         tool_names=tool_selected,
+                                        skill_names=skill_selected,
                                         ):
                     try:
                         d = json.loads(d)

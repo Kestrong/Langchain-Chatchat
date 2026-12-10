@@ -55,6 +55,7 @@ def add_cors_middleware(app: FastAPI):
             allow_headers=ALLOWED_HEADERS,
         )
 
+
 def add_middleware(app: FastAPI):
     add_cors_middleware(app)
     app.add_middleware(CustomGZipMiddleware, minimum_size=1024)
@@ -73,6 +74,7 @@ def mount_app_routes(app: FastAPI, run_mode: str = None):
     mount_knowledge_routes(app=app)
     mount_model_routes(app=app)
     mount_server_routes(app=app)
+    mount_skill_routes(app=app)
     mount_tool_routes(app=app)
     mount_workflow_routes(app=app)
     mount_openapi_routes(app=app)
@@ -200,6 +202,19 @@ def mount_model_routes(app: FastAPI):
 
     app.include_router(model_router)
     return model_router
+
+
+def mount_skill_routes(app: FastAPI):
+    from server.chat.agent_chat import upload_skill, list_skill_file, download_skill
+
+    skill_router = APIRouter(prefix="/skills", tags=["Skills"])
+    # 技能相关
+    skill_router.post("/upload_skill", summary="上传技能")(upload_skill)
+    skill_router.get("/list_skill_file", summary="获取技能文件列表")(list_skill_file)
+    skill_router.get("/download_skill", summary="下载技能文件")(download_skill)
+
+    app.include_router(skill_router)
+    return skill_router
 
 
 def mount_tool_routes(app: FastAPI):

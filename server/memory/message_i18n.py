@@ -325,6 +325,10 @@ workflow = {
         "zh": "工具名称",
         "en": "Tool Names"
     },
+    "WORKFLOW_INPUT_DISPLAYNAME_SKILL_NAMES": {
+        "zh": "技能名称",
+        "en": "Skill Names"
+    },
     "WORKFLOW_INPUT_DISPLAYNAME_ENABLE_THINKING": {
         "zh": "思考模式",
         "en": "Enable Thinking"
@@ -440,6 +444,10 @@ workflow = {
     "WORKFLOW_INPUT_INFO_TOOL_NAMES": {
         "zh": "可用于LLM的工具名称",
         "en": "Available tool names to use for LLM."
+    },
+    "WORKFLOW_INPUT_INFO_SKILL_NAMES": {
+        "zh": "可用于LLM的技能名称",
+        "en": "Available skill names to use for LLM."
     },
     "WORKFLOW_INPUT_INFO_ENABLE_THINKING": {
         "zh": "是否开启思考过程",

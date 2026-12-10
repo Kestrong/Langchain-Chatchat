@@ -1,13 +1,21 @@
 import asyncio
+import io
 import json
+import mimetypes
+import tarfile
 import uuid
+import zipfile
+from pathlib import Path
 from typing import AsyncIterable, Optional, List, Dict, Any, Union
+from urllib.parse import quote
 
-from fastapi import Body
+from fastapi import Body, Query
+from fastapi import UploadFile, File, HTTPException
 from starlette.requests import Request
+from starlette.responses import StreamingResponse
 
-from configs import LLM_MODELS, TEMPERATURE, HISTORY_LEN, logger, TOP_P
-from server.agent import create_model_container
+from configs import LLM_MODELS, TEMPERATURE, HISTORY_LEN, logger, TOP_P, MAX_TEMP_FILE_SIZE, log_verbose
+from server.agent import create_model_container, list_skills
 from server.agent.callbacks import AgentExecutorAsyncIteratorCallbackHandler, AgentStatus
 from server.agent.tools_select import get_available_tools
 from server.callback_handler.conversation_callback_handler import ConversationCallbackHandler
@@ -20,6 +28,7 @@ from server.chat.task_manager import task_manager
 from server.chat.utils import History, un_format_online_llm_model, create_agent_executor, \
     parse_llm_token_inner_json, choose_response, unify_chat_files, get_tiktoken_num
 from server.db.repository import add_message_to_db
+from server.knowledge_base.oss import default_oss
 from server.memory.conversation_db_buffer_memory import ConversationBufferDBMemory
 from server.memory.conversation_window_buffer_memory import ConversationBufferWindowMemory
 from server.memory.message_i18n import Message_I18N
@@ -49,6 +58,7 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
                      prompt_name: str = Body("default",
                                              description="使用的prompt模板名称(在configs/prompt_config.py中配置)"),
                      tool_names: List[str] = Body([], description="工具的名称"),
+                     skill_names: List[str] = Body([], description="技能的名称"),
                      store_message: bool = Body(True, description="是否保存消息到数据库"),
                      request: Request = None
                      ):
@@ -70,6 +80,10 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
     chat_type = ChatType.AGENT_CHAT.value
     history = [History.from_data(h) for h in history]
     model_container = create_model_container()
+    if tool_names and 'load_skill_content' not in tool_names:
+        tool_names.append('load_skill_content')
+    if tool_names and 'load_skill_resource' not in tool_names:
+        tool_names.append('load_skill_resource')
     available_tools, _ = await get_available_tools(tool_names)
 
     if not available_tools:
@@ -122,14 +136,14 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
             enable_thinking=False,
             extra_body={"extra": extra} if un_format else None,
         )
-
+        skills = list_skills(skill_names)
         prompt_template = get_prompt_template(chat_type, prompt_name)
         in_tuple = History(role="user", content=query, chat_files=chat_files).get_content_tuple(
             format_openai=not un_format)
         input_content, image_urls, input_len, _ = in_tuple
         input_template = History(role="user", content=prompt_template, ).to_msg_template(format_openai=not un_format,
                                                                                          image_urls=image_urls)
-        prompt_length = input_len + get_tiktoken_num(prompt_template + str(available_tools))
+        prompt_length = input_len + get_tiktoken_num(prompt_template + skills + str(available_tools))
         memory = ConversationBufferWindowMemory(model_name=model_name, return_messages=True,
                                                 message_limit=max(HISTORY_LEN * 2, len(history) if history else 0),
                                                 prompt_length=prompt_length)
@@ -144,7 +158,7 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
                                                 model_name=model_name, return_messages=True,
                                                 prompt_length=prompt_length,
                                                 message_limit=history_len)
-        agent_executor = create_agent_executor(model, memory, available_tools, input_template)
+        agent_executor = create_agent_executor(model, memory, skill_names, available_tools, input_template)
         while True:
             try:
                 task = asyncio.create_task(wrap_done(
@@ -280,3 +294,97 @@ async def call_tool(
     except Exception as e:
         logger.error(f"{e}")
         return BaseResponse(code=500, msg=Message_I18N.COMMON_CALL_FAILED.value)
+
+
+ALLOW_EXT = [".zip", ".skill", ".tar", ".gz"]
+
+
+async def upload_skill(file: UploadFile = File(..., description=f"上传skill压缩包，支持{ALLOW_EXT}")) -> BaseResponse:
+    if not file:
+        return BaseResponse(code=400, msg="file is required")
+
+    if 0 < MAX_TEMP_FILE_SIZE < file.size:
+        return BaseResponse(code=413,
+                            msg=f"total file size is too large, max total size is {MAX_TEMP_FILE_SIZE} bytes")
+
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOW_EXT:
+        return BaseResponse(code=400, msg=f"不支持的格式: {ext}")
+
+    try:
+        # 1. 全量读进内存
+        data = await file.read()
+        buf = io.BytesIO(data)
+
+        # 2. 打开压缩包，收集文件成员
+        is_zip = zipfile.is_zipfile(buf)
+        buf.seek(0)
+        if is_zip:
+            zf = zipfile.ZipFile(buf)
+            members = [(i.filename, i) for i in zf.infolist() if not i.is_dir()]
+        else:
+            try:
+                tf = tarfile.open(fileobj=buf, mode="r:*")
+            except tarfile.TarError:
+                raise HTTPException(400, "无法识别的压缩包")
+            members = [(m.name, m) for m in tf.getmembers() if m.isfile()]
+
+        if not members:
+            raise HTTPException(400, "压缩包内没有文件")
+
+        # 3. 顶层目录名 = skill_name
+        skill_name = members[0][0].split("/", 1)[0]
+
+        # 4. 删旧目录
+        oss_api = default_oss()
+        oss_api.delete_object(bucket_name="skills", object_name=skill_name, )
+
+        # 5. 遍历文件，拼完整路径写入
+        count = 0
+        for name, _ in members:
+            if is_zip:
+                oss_api.put_object(data=io.BytesIO(zf.read(name)), bucket_name="skills", object_name=name,
+                                   override=True)
+            else:
+                f = tf.extractfile(name)
+                if f:
+                    oss_api.put_object(data=io.BytesIO(f.read()), bucket_name="skills", object_name=name,
+                                       override=True)
+            count += 1
+        buf.seek(0)
+        oss_api.put_object(buf, bucket_name="skills", object_name=f"{skill_name}/{file.filename}", override=True)
+        return BaseResponse(code=200, data={"skill_name": skill_name, "file_count": count, })
+    except Exception as e:
+        logger.error(f'{e.__class__.__name__}: {e}', exc_info=e if log_verbose else None)
+        return BaseResponse(code=500, msg=Message_I18N.COMMON_CALL_FAILED.value)
+
+
+async def list_skill_file(skill_name: str = Query(..., description="skill名称")) -> BaseResponse:
+    try:
+        oss_api = default_oss()
+        members = oss_api.list_objects(bucket_name="skills", object_name=skill_name)
+        return BaseResponse(code=200, data=[m for m in members])
+    except Exception as e:
+        logger.error(f'{e.__class__.__name__}: {e}', exc_info=e if log_verbose else None)
+        return BaseResponse(code=500, msg=Message_I18N.COMMON_CALL_FAILED.value)
+
+
+async def download_skill(skill_name: str = Query(..., description="skill名称"),
+                         file_name: str = Query(..., description="文件名称"),
+                         preview: bool = Query(False, description="是：浏览器内预览；否：下载"), ):
+    try:
+        oss_api = default_oss()
+        data = oss_api.get_object(bucket_name="skills", object_name=f"{skill_name}/{file_name}")
+        media_types = mimetypes.guess_type(file_name)
+        if preview:
+            content_disposition_type = "inline"
+        else:
+            content_disposition_type = "attachment"
+        return StreamingResponse(content=data, media_type=media_types[0] if media_types else "application/octet-stream",
+                                 headers={'Content-Disposition': "{}; filename*=utf-8''{}".format(
+                                     content_disposition_type, quote(file_name)
+                                 )})
+    except Exception as e:
+        msg = f"{file_name} 读取文件失败，错误信息是：{e}"
+        logger.error(f'{e.__class__.__name__}: {msg}', exc_info=e if log_verbose else None)
+        return BaseResponse(code=500, msg=msg)

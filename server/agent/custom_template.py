@@ -11,32 +11,26 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import BaseMessage
 from langchain_core.prompts import BaseChatPromptTemplate, HumanMessagePromptTemplate
 
-from configs import logger, LLM_MODELS
+from configs import logger, LLM_MODELS, MAX_TOKENS_INPUT
+from server.chat.utils import get_tiktoken_num
 
 
 class CustomPromptTemplate(BaseChatPromptTemplate):
     template: HumanMessagePromptTemplate
+    skill_names: list
     tools: List[Union[Tool, dict]]
     template_format: Literal["f-string", "jinja2"] = "f-string"
     """The format of the prompt template. Options are: 'f-string', 'jinja2'."""
+    max_context_length: int = MAX_TOKENS_INPUT
 
     def format_messages(self, **kwargs) -> List[BaseMessage]:
         # Get the intermediate steps (AgentAction, Observation tuples)
         # Format them in a particular way
         intermediate_steps = kwargs.pop("intermediate_steps", [])
-        thoughts = ""
-        for action, observation in intermediate_steps:
-            thoughts += action.log
-            thoughts += f"\nObservation: {observation}\nThought: "
-        # Set the agent_scratchpad variable to that value
-        if thoughts:
-            kwargs[
-                "agent_scratchpad"
-            ] = f"These were previous tasks you completed:\n{thoughts}\n\n"
-        else:
-            kwargs["agent_scratchpad"] = ""
+        from server.agent import list_skills
+        kwargs["skills"] = list_skills(self.skill_names)
+        kwargs["skill_names"] = ", ".join(self.skill_names)
         # Create a tools variable from the list of tools provided
-
         tools_json = []
         for t in self.tools:
             description = t.description if isinstance(t, Tool) else t.get("description")
@@ -58,6 +52,28 @@ class CustomPromptTemplate(BaseChatPromptTemplate):
         # kwargs["tools"] = "\n".join([str(format_tool_to_openai_function(tool)) for tool in self.tools])
         # Create a list of tool names for the tools provided
         kwargs["tool_names"] = ", ".join([t.name if isinstance(t, Tool) else t.get("name") for t in self.tools])
+        available_tokens_for_thoughts = self.max_context_length - get_tiktoken_num(str(kwargs))
+        thoughts = ""
+        for action, observation in reversed(intermediate_steps):
+            step_str = f"{action.log}\nObservation: {observation}\nThought: "
+            step_tokens = get_tiktoken_num(step_str)
+            if step_tokens > available_tokens_for_thoughts:
+                step_str = f"Observation: {observation}\nThought: "
+                step_tokens = get_tiktoken_num(step_str)
+            if step_tokens > available_tokens_for_thoughts:
+                if not thoughts:
+                    thoughts = step_str + thoughts
+                break
+            thoughts = step_str + thoughts  # 拼接到前面
+            available_tokens_for_thoughts -= step_tokens
+        # Set the agent_scratchpad variable to that value
+        if thoughts:
+            kwargs[
+                "agent_scratchpad"
+            ] = f"These were previous tasks you completed:\n{thoughts}\n\n"
+        else:
+            kwargs["agent_scratchpad"] = ""
+
         return self.template.format_messages(**kwargs)
 
 

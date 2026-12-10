@@ -20,7 +20,7 @@ def weather(location: str, api_key: str):
         return weather
     else:
         raise Exception(
-            f"Failed to retrieve weather: {response.status_code}")
+            f"Failed to retrieve weather: {response.status_code}:{response.text}")
 
 
 class WeatherInput(BaseModel):
