@@ -43,7 +43,7 @@ def create_kb(knowledge_base_name: str = Body(None, max_length=50, examples=["sa
     # Create selected knowledge base
     if knowledge_base_name is None or knowledge_base_name.strip() == "":
         knowledge_base_name = str(uuid())
-    if not validate_kb_name(knowledge_base_name) or knowledge_base_name.lower() == 'temp':
+    if not validate_kb_name(knowledge_base_name) or knowledge_base_name.lower() in ['temp', 'skills']:
         return BaseResponse(code=500, msg="Invalid Knowledge Base Name")
     if knowledge_base_name_cn is None or knowledge_base_name_cn.strip() == "":
         return BaseResponse(code=500, msg=Message_I18N.API_PARAM_NOT_PRESENT.value.format(

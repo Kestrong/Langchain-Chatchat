@@ -55,6 +55,7 @@ async def chat_router(query: str = Body(..., description="用户输入", example
                       split_result: bool = Body(False,
                                                 description="是否对搜索结果进行拆分（主要用于metaphor搜索引擎）"),
                       tool_names: List[str] = Body([], description="工具的名称"),
+                      skill_names: List[str] = Body([], description="技能的名称"),
                       request: Request = None,
                       background_tasks: BackgroundTasks = None,
                       ):
@@ -74,7 +75,7 @@ async def chat_router(query: str = Body(..., description="用户输入", example
                                 stream=stream, model_name=model_name, tag=tag, top_p=top_p, message_id=message_id,
                                 temperature=temperature, max_tokens=max_tokens, prompt_name=prompt_name,
                                 store_message=store_message, split_result=split_result, tool_names=tool_names,
-                                request=request, background_tasks=background_tasks)
+                                skill_names=skill_names, request=request, background_tasks=background_tasks)
 
 
 def check_file_type(knowledge_id: str = "", third_party_files: list = None, uploader: dict = None):
@@ -123,6 +124,7 @@ async def do_chat_router(query: str,
                          store_message: bool = True,
                          split_result: bool = False,
                          tool_names: List[str] = None,
+                         skill_names: List[str] = None,
                          request: Request = None,
                          background_tasks: BackgroundTasks = None,
                          ):
@@ -160,6 +162,8 @@ async def do_chat_router(query: str,
             tool_config_db = assistant.get("tool_config", {})
             if not tool_names and tool_config_db is not None and len(tool_config_db) > 0:
                 tool_names = tool_config_db.get("tool_names", [])
+            if not skill_names and tool_config_db is not None and len(tool_config_db) > 0:
+                skill_names = tool_config_db.get("skill_names", [])
 
     if chat_type == ChatType.SEARCH_ENGINE_CHAT.value or (
             search_engine_name is not None and search_engine_name != ''):
@@ -171,10 +175,11 @@ async def do_chat_router(query: str,
                                         split_result=split_result, tag=tag, extra=extra, top_p=top_p, request=request,
                                         knowledge_id=knowledge_id, message_id=message_id)
 
-    elif chat_type == ChatType.AGENT_CHAT.value or tool_names:
+    elif chat_type == ChatType.AGENT_CHAT.value or tool_names or skill_names:
 
         return await agent_chat(query=query, history_len=history_len, history=history, stream=stream,
                                 model_name=model_name, temperature=temperature, tool_names=tool_names,
+                                skill_names=skill_names,
                                 conversation_id=conversation_id, extra=extra, top_p=top_p, knowledge_id=knowledge_id,
                                 store_message=store_message, max_tokens=max_tokens, prompt_name=prompt_name,
                                 assistant_id=assistant_id, tag=tag, request=request, message_id=message_id, )

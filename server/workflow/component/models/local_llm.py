@@ -91,6 +91,12 @@ class LocalLLMComponent(Component):
             options=[]
         ),
         ListInput(
+            name='skill_names',
+            display_name="${WORKFLOW_INPUT_DISPLAYNAME_SKILL_NAMES}",
+            info="${WORKFLOW_INPUT_INFO_SKILL_NAMES}",
+            options=[]
+        ),
+        ListInput(
             name='enable_thinking',
             display_name="${WORKFLOW_INPUT_DISPLAYNAME_ENABLE_THINKING}",
             info="${WORKFLOW_INPUT_INFO_ENABLE_THINKING}",

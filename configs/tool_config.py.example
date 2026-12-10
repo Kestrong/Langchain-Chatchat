@@ -123,6 +123,9 @@ TOOL_CONFIG = {
         "disable_tools": [],
         "enable_tools": [],
         "extra_headers": {},
+    },
+    "sub_agent": {
+        "assistant_code": -1
     }
 }
 

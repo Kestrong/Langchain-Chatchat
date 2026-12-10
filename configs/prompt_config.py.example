@@ -14,6 +14,8 @@
 
 # Agent对话支持的变量：
 
+#   - skills: 可用的技能列表
+#   - skill_names: 可用的技能名称列表
 #   - tools: 可用的工具列表
 #   - tool_names: 可用的工具名称列表
 #   - history: 用户和Agent的对话历史
@@ -96,6 +98,10 @@ PROMPT_TEMPLATES = {
         "default":
             'You can answer using the tools, or answer directly using your knowledge without using the tools. '
             'Respond to the human as helpfully and accurately as possible.\n'
+            'Before taking any action, analyze the user request. If the request is complex (requires multiple steps, tools, or skills), you MUST first create a step-by-step plan. Execute the plan one step at a time. After each Observation, review your plan and proceed to the next step. If a step fails or you find new information, you are allowed to revise your plan.\n'
+            'The following is a catalog of available skills:\n'
+            '{{ skills }}\n'
+            '**IMPORTANT**: Skill is not a tool, can\'t be executed directly, you MUST use the `load_skill_content` and `load_skill_resource` tool with the exact skill name to retrieve its full instructions (SKILL.md) and resources (Script,Reference,Assert...) before proceeding.\n'
             'You have access to the following tools:\n'
             '{{ tools }}\n'
             'Use a json blob to specify a tool by providing an action key (tool name) '
@@ -122,7 +128,7 @@ PROMPT_TEMPLATES = {
             '```\n'
             '{\n'
             '  "action": "Final Answer",\n'
-            '  "action_input": "Final response to human, please in Chinese"\n'
+            '  "action_input": "Summarize the completely final response to human, please in Chinese"\n'
             '}\n'
             '```\n'
             'Begin! Reminder to ALWAYS respond with a valid json blob of a single action. Use tools if necessary. '

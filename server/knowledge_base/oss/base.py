@@ -1,8 +1,7 @@
 import os
 import shutil
-from typing import BinaryIO, Iterable
-
 from pathlib import Path
+from typing import BinaryIO, Iterable
 
 from configs.basic_config import logger
 from server.knowledge_base.oss import OssType
@@ -77,32 +76,48 @@ class Base:
             logger.error(f'{e}')
             return False
 
-    def list_objects(self, bucket_name: str, object_name: str) -> Iterable:
+    def list_objects(self, bucket_name: str, object_name: str, recursive: bool = True) -> Iterable:
         bucket_name = __get_file_path__(bucket_name=bucket_name, object_name=object_name)
 
-        def is_skiped_path(path: str):
+        if not os.path.exists(bucket_name):
+            return []
+
+        def is_skipped_path(path: str) -> bool:
             tail = os.path.basename(path).lower()
-            for x in ["temp", "tmp", ".", "~$"]:
-                if tail.startswith(x):
-                    return True
-            return False
+            return any(tail.startswith(x) for x in ["temp", "tmp", ".", "~$"])
 
         def process_entry(entry):
-            if is_skiped_path(entry.path):
+            if is_skipped_path(entry.path):
                 return
+
+            # 计算相对路径，统一为 posix 格式
+            rel_path = Path(os.path.relpath(entry.path, bucket_name)).as_posix()
 
             if entry.is_symlink():
                 target_path = os.path.realpath(entry.path)
-                with os.scandir(target_path) as target_it:
-                    for target_entry in target_it:
-                        yield from process_entry(target_entry)
-            elif entry.is_file():
-                file_path = (Path(os.path.relpath(entry.path, bucket_name)).as_posix())  # 路径统一为 posix 格式
-                yield file_path
+                if os.path.isdir(target_path):
+                    if recursive:
+                        with os.scandir(target_path) as target_it:
+                            for target_entry in target_it:
+                                yield from process_entry(target_entry)
+                    else:
+                        # 非递归时，符号链接指向目录也视为目录返回
+                        yield rel_path + "/"
+                elif os.path.isfile(target_path):
+                    yield rel_path
+
             elif entry.is_dir():
-                with os.scandir(entry.path) as it:
-                    for sub_entry in it:
-                        yield from process_entry(sub_entry)
+                if recursive:
+                    # 递归：进入子目录继续遍历
+                    with os.scandir(entry.path) as it:
+                        for sub_entry in it:
+                            yield from process_entry(sub_entry)
+                else:
+                    # 非递归：只返回当前层级的目录名，加 / 标识
+                    yield rel_path + "/"
+
+            elif entry.is_file():
+                yield rel_path
 
         with os.scandir(bucket_name) as it:
             for entry in it:

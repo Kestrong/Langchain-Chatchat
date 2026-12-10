@@ -94,12 +94,12 @@ class MinioOss(Base):
             logger.error(f'{e}')
             return False
 
-    def list_objects(self, bucket_name: str, object_name: str) -> Iterable:
+    def list_objects(self, bucket_name: str, object_name: str, recursive: bool = True) -> Iterable:
         bucket_name, object_name = self.get_bucket_and_object(bucket_name, object_name)
         prefix = None
         if object_name:
             prefix = object_name if object_name.endswith("/") else f"{object_name}/"
         for o in self.minio.list_objects(bucket_name=bucket_name,
                                          prefix=prefix,
-                                         recursive=True):
+                                         recursive=recursive):
             yield o.object_name.replace(prefix, "")

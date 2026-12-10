@@ -292,21 +292,25 @@ def has_input_memory_key(input_variables: List[str], memory_variables: List[str]
     return False
 
 
-def create_agent_executor(model, memory, available_tools: list, prompt_template: Union[str, HumanMessagePromptTemplate],
-                          max_iterations: int = 5):
+def create_agent_executor(model, memory, skill_names: list, available_tools: list,
+                          prompt_template: Union[str, HumanMessagePromptTemplate],
+                          max_iterations: int = 15):
     if isinstance(prompt_template, str):
         prompt_template = HumanMessagePromptTemplate.from_template(prompt_template, template_format="jinja2")
+    origin_model_name = model.metadata.get("origin_model_name") or model.model_name
     from server.agent import CustomPromptTemplate, CustomOutputParser
+    max_token_limit = int(get_max_token_limit(origin_model_name) * 0.85)
     prompt_template_agent = CustomPromptTemplate(
         template=prompt_template,
+        skill_names=skill_names,
         tools=available_tools,
         template_format='jinja2',
-        input_variables=["input", "intermediate_steps"] + memory.memory_variables
+        input_variables=["input", "intermediate_steps"] + memory.memory_variables,
+        max_context_length=max_token_limit,
     )
     memory.return_messages = not has_input_memory_key(prompt_template.input_variables, memory.memory_variables)
     llm_chain = LLMChain(llm=model, prompt=ChatPromptTemplate.from_messages(
         memory.buffer_history(prompt_template.input_variables) + [prompt_template_agent]))
-    origin_model_name = model.metadata.get("origin_model_name") or model.model_name
     custom_output_parser = CustomOutputParser(model_name=origin_model_name)
     output_parser = StructuredChatOutputParserWithRetries.from_llm(llm=model, base_parser=custom_output_parser)
     output_parser.output_fixing_parser.max_retries = 3
@@ -320,7 +324,8 @@ def create_agent_executor(model, memory, available_tools: list, prompt_template:
                                                         tools=available_tools,
                                                         verbose=True,
                                                         memory=memory,
-                                                        max_iterations=max_iterations
+                                                        max_iterations=max_iterations,
+                                                        handle_parsing_errors=True,
                                                         )
     return agent_executor
 
