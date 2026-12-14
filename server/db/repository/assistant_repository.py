@@ -178,6 +178,12 @@ def get_assistant_detail_from_db(session, assistant_id: int):
         data['knowledge_bases'] = [k.dict() for k in kbs]
     else:
         data['knowledge_bases'] = []
+    if assistant.tool_config:
+        from server.db.repository import get_tool_by_name_en_from_db, get_skill_by_name_from_db
+        if assistant.tool_config.get("tool_names"):
+            data['tool_config']['tools'] = get_tool_by_name_en_from_db(tool_name_ens=assistant.tool_config.get("tool_names"))
+        if assistant.tool_config.get("skill_names"):
+            data['tool_config']['skills'] = get_skill_by_name_from_db(skill_names=assistant.tool_config.get("skill_names"))
     return data
 
 

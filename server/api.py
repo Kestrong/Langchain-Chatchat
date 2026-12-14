@@ -205,13 +205,19 @@ def mount_model_routes(app: FastAPI):
 
 
 def mount_skill_routes(app: FastAPI):
-    from server.chat.agent_chat import upload_skill, list_skill_file, download_skill
+    from server.chat.agent_chat import upload_skill, list_skill_file, download_skill, update_skill, delete_skill, \
+        get_skills, get_skill_detail, upload_skill_file
 
     skill_router = APIRouter(prefix="/skills", tags=["Skills"])
     # 技能相关
-    skill_router.post("/upload_skill", summary="上传技能")(upload_skill)
+    skill_router.post("/upload_skill", summary="上传技能压缩包")(upload_skill)
+    skill_router.post("/upload_skill_file", summary="上传单个技能文件")(upload_skill_file)
     skill_router.get("/list_skill_file", summary="获取技能文件列表")(list_skill_file)
     skill_router.get("/download_skill", summary="下载技能文件")(download_skill)
+    skill_router.put("/update_skill", summary="更新技能")(update_skill)
+    skill_router.delete("/delete_skill", summary="删除技能")(delete_skill)
+    skill_router.get("/get_skills", summary="获取技能列表")(get_skills)
+    skill_router.get("/get_skill_detail", summary="获取技能详情")(get_skill_detail)
 
     app.include_router(skill_router)
     return skill_router

@@ -9,3 +9,4 @@ from .model_metadata_repository import *
 from .chat_app_repository import *
 from .chat_dict_repository import *
 from .chat_tool_repository import *
+from .chat_skill_repository import *
