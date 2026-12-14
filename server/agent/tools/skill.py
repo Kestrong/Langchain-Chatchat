@@ -1,17 +1,25 @@
 import json
 import os
-from typing import Tuple, List
+from typing import Tuple, List, Union
 
 import yaml
 from pydantic import BaseModel, Field
 
 from configs import logger
 from server.agent.tools_select import register_tool
+from server.db.repository import get_skill_by_name_from_db
 from server.knowledge_base.oss import default_oss
+from server.knowledge_base.utils import KnowledgeFile, get_file_path
 
 
-def _parse_frontmatter(raw: str) -> Tuple[dict, str]:
+def parse_skill_frontmatter(raw: Union[str, bytes]) -> Tuple[dict, str]:
     """分离 YAML 头部和 Markdown 正文"""
+    if isinstance(raw, bytes):
+        try:
+            raw = raw.decode('utf-8')
+        except UnicodeDecodeError:
+            raw = raw.decode('gbk', errors='ignore')
+
     if not raw.startswith("---"):
         return {}, raw
 
@@ -29,6 +37,18 @@ def _parse_frontmatter(raw: str) -> Tuple[dict, str]:
     return meta, body
 
 
+def list_skills_as_json(skill_names: List[str]):
+    skills_index = {}
+    skills = get_skill_by_name_from_db(skill_names=skill_names)
+    for skill in skills:
+        skills_index[skill.get("skill_name")] = {
+            "description": skill.get("skill_description", ""),
+            "name": skill.get("skill_name", ""),
+            "metadata": skill.get("skill_properties", {}),
+        }
+    return skills_index
+
+
 class ListSkillsInput(BaseModel):
     skill_names: List[str] = Field(description="A list of skill names to load", default=[])
 
@@ -38,27 +58,7 @@ class ListSkillsInput(BaseModel):
                args_schema=ListSkillsInput)
 def list_skills(skill_names: List[str]):
     """第一阶段：扫描目录，仅提取元数据"""
-    skills_index = {}
-    for skill_name in skill_names:
-        try:
-            skill_path = os.path.join(skill_name, "SKILL.md")
-            with default_oss().get_object(bucket_name="skills", object_name=skill_path) as f:
-                raw_bytes = f.read()
-                try:
-                    raw_content = raw_bytes.decode('utf-8')
-                except UnicodeDecodeError:
-                    raw_content = raw_bytes.decode('gbk', errors='ignore')
-
-            # 解析 YAML Frontmatter
-            meta, _ = _parse_frontmatter(raw_content)
-
-            skills_index[skill_name] = {
-                "description": meta.pop("description", ""),
-                "name": meta.pop("name", "") or skill_name,
-                "metadata": meta,
-            }
-        except Exception as e:
-            logger.error(f"Error: Failed to load skill metadata for '{skill_name}': {e}")
+    skills_index = list_skills_as_json(skill_names)
 
     if not skills_index:
         return "No skills available."
@@ -83,12 +83,8 @@ def load_skill_content(skill_name: str) -> str:
         skill_path = os.path.join(skill_name, "SKILL.md")
         with default_oss().get_object(bucket_name="skills", object_name=skill_path) as f:
             raw_bytes = f.read()
-            try:
-                raw_content = raw_bytes.decode('utf-8')
-            except UnicodeDecodeError:
-                raw_content = raw_bytes.decode('gbk', errors='ignore')
 
-        _, body = _parse_frontmatter(raw_content)
+        _, body = parse_skill_frontmatter(raw_bytes)
         return body
     except Exception as e:
         logger.error(f"Error: Failed to load skill content for '{skill_name}': {e}")
@@ -106,18 +102,12 @@ class LoadSkillResourceInput(BaseModel):
 def load_skill_resource(skill_name: str, resource_path: str) -> str:
     """第三阶段：按需加载脚本或参考文档（第三层）"""
     try:
-        full_path = os.path.abspath(os.path.join(skill_name, resource_path))
-
-        with default_oss().get_object(bucket_name="skills", object_name=full_path) as f:
-            raw_bytes = f.read()
-            try:
-                raw_content = raw_bytes.decode('utf-8')
-            except UnicodeDecodeError:
-                try:
-                    raw_content = raw_bytes.decode('gbk')
-                except UnicodeDecodeError:
-                    raw_content = f"{full_path} is not a valid text file, will be ignored."
-            return raw_content
+        full_path = os.path.join(skill_name, resource_path)
+        kb_file = KnowledgeFile(filename=full_path, knowledge_base_name="skills")
+        kb_file.filepath = get_file_path(kb_file.kb_name, full_path)
+        kb_file.filename = full_path
+        docs = kb_file.file2docs()
+        return "\n".join([doc.page_content for doc in docs])
     except Exception as e:
         logger.error(f"Error: Failed to load skill resource for '{skill_name}': {e}")
         return f"Error: Failed to load skill resource for '{skill_name}'."

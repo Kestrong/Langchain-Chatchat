@@ -10,13 +10,14 @@ from typing import AsyncIterable, Optional, List, Dict, Any, Union
 from urllib.parse import quote
 
 from fastapi import Body, Query
-from fastapi import UploadFile, File, HTTPException
+from fastapi import UploadFile, File
 from starlette.requests import Request
 from starlette.responses import StreamingResponse
 
 from configs import LLM_MODELS, TEMPERATURE, HISTORY_LEN, logger, TOP_P, MAX_TEMP_FILE_SIZE, log_verbose
 from server.agent import create_model_container, list_skills
 from server.agent.callbacks import AgentExecutorAsyncIteratorCallbackHandler, AgentStatus
+from server.agent.tools.skill import parse_skill_frontmatter
 from server.agent.tools_select import get_available_tools
 from server.callback_handler.conversation_callback_handler import ConversationCallbackHandler
 from server.callback_handler.task_callback_handler import TaskCallbackHandler
@@ -28,6 +29,8 @@ from server.chat.task_manager import task_manager
 from server.chat.utils import History, un_format_online_llm_model, create_agent_executor, \
     parse_llm_token_inner_json, choose_response, unify_chat_files, get_tiktoken_num
 from server.db.repository import add_message_to_db
+from server.db.repository.chat_skill_repository import add_skill_to_db, update_skill_to_db, delete_skill_from_db, \
+    get_skill_from_db, get_skill_detail_from_db, get_skill_by_name_from_db
 from server.knowledge_base.oss import default_oss
 from server.memory.conversation_db_buffer_memory import ConversationBufferDBMemory
 from server.memory.conversation_window_buffer_memory import ConversationBufferWindowMemory
@@ -299,7 +302,8 @@ async def call_tool(
 ALLOW_EXT = [".zip", ".skill", ".tar", ".gz"]
 
 
-async def upload_skill(file: UploadFile = File(..., description=f"上传skill压缩包，支持{ALLOW_EXT}")) -> BaseResponse:
+async def upload_skill(file: UploadFile = File(..., description=f"上传skill压缩包，支持{ALLOW_EXT}"),
+                       ) -> BaseResponse:
     if not file:
         return BaseResponse(code=400, msg="file is required")
 
@@ -310,53 +314,116 @@ async def upload_skill(file: UploadFile = File(..., description=f"上传skill压
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOW_EXT:
         return BaseResponse(code=400, msg=f"不支持的格式: {ext}")
-
+    zf = tf = None
     try:
-        # 1. 全量读进内存
         data = await file.read()
         buf = io.BytesIO(data)
-
-        # 2. 打开压缩包，收集文件成员
+        oss_api = default_oss()
+        # 打开压缩包，收集文件成员
         is_zip = zipfile.is_zipfile(buf)
         buf.seek(0)
+        members = []
+        skill_index = {}
         if is_zip:
             zf = zipfile.ZipFile(buf)
-            members = [(i.filename, i) for i in zf.infolist() if not i.is_dir()]
+            for i in zf.infolist():
+                if not i.is_dir():
+                    if i.filename == "SKILL.md":
+                        skill_index, _ = parse_skill_frontmatter(raw=zf.read(i.filename))
+                    members.append((i.filename, i))
         else:
             try:
                 tf = tarfile.open(fileobj=buf, mode="r:*")
             except tarfile.TarError:
-                raise HTTPException(400, "无法识别的压缩包")
-            members = [(m.name, m) for m in tf.getmembers() if m.isfile()]
+                return BaseResponse(code=400, msg="无法识别的压缩包")
+            for m in tf.getmembers():
+                if m.isfile():
+                    if m.name == "SKILL.md":
+                        _f = tf.extractfile(m.name)
+                        try:
+                            skill_index, _ = parse_skill_frontmatter(raw=_f.read())
+                        finally:
+                            _f.close()
+                    members.append((m.name, m))
 
         if not members:
-            raise HTTPException(400, "压缩包内没有文件")
+            return BaseResponse(code=400, msg="压缩包内没有文件")
+        if not skill_index:
+            return BaseResponse(code=400, msg="SKILL.md文件不存在")
+        skill_name = skill_index.pop("name")
+        if not skill_name:
+            return BaseResponse(code=400, msg="skill名称不能为空")
 
-        # 3. 顶层目录名 = skill_name
-        skill_name = members[0][0].split("/", 1)[0]
-
-        # 4. 删旧目录
-        oss_api = default_oss()
+        # 删旧目录
         oss_api.delete_object(bucket_name="skills", object_name=skill_name, )
 
-        # 5. 遍历文件，拼完整路径写入
+        # 遍历文件，拼完整路径写入
         count = 0
         for name, _ in members:
             if is_zip:
-                oss_api.put_object(data=io.BytesIO(zf.read(name)), bucket_name="skills", object_name=name,
+                oss_api.put_object(data=io.BytesIO(zf.read(name)), bucket_name="skills",
+                                   object_name=f"{skill_name}/{name}",
                                    override=True)
             else:
                 f = tf.extractfile(name)
                 if f:
-                    oss_api.put_object(data=io.BytesIO(f.read()), bucket_name="skills", object_name=name,
-                                       override=True)
+                    try:
+                        oss_api.put_object(data=io.BytesIO(f.read()), bucket_name="skills",
+                                           object_name=f"{skill_name}/{name}",
+                                           override=True)
+                    finally:
+                        f.close()
             count += 1
         buf.seek(0)
+        # 写入压缩包
         oss_api.put_object(buf, bucket_name="skills", object_name=f"{skill_name}/{file.filename}", override=True)
-        return BaseResponse(code=200, data={"skill_name": skill_name, "file_count": count, })
+        exist_skills = get_skill_by_name_from_db(skill_names=[skill_name])
+        description = skill_index.pop("description", "")
+        if not exist_skills:
+            skill_id = add_skill_to_db(skill_name=skill_name, skill_title=skill_name,
+                                       skill_description=description, skill_properties=skill_index)
+        else:
+            skill_id = update_skill_to_db(skill_id=None, skill_name=skill_name,
+                                          skill_description=description, skill_properties=skill_index)
+        return BaseResponse(code=200,
+                            data={"skill_id": skill_id, "skill_name": skill_name, "skill_description": description,
+                                  "skill_properties": skill_index, "file_count": count})
     except Exception as e:
         logger.error(f'{e.__class__.__name__}: {e}', exc_info=e if log_verbose else None)
         return BaseResponse(code=500, msg=Message_I18N.COMMON_CALL_FAILED.value)
+    finally:
+        if zf:
+            zf.close()
+        if tf:
+            tf.close()
+        if file:
+            await file.close()
+
+
+async def upload_skill_file(skill_name: str = Query(..., description="skill名称"),
+                            file_name: str = Query(..., description="文件名称"),
+                            file: UploadFile = File(..., description="文件")) -> BaseResponse:
+    try:
+        data = file.file
+        if file.filename == "SKILL.md" or file_name.endswith("SKILL.md"):
+            skill_index, _ = parse_skill_frontmatter(raw=data.read())
+            data.seek(0)
+            skill_name_from_file = skill_index.pop("name", "")
+            if skill_name_from_file != skill_name:
+                return BaseResponse(code=400, msg="skill名称不一致")
+            update_skill_to_db(skill_id=None, skill_name=skill_name,
+                               skill_description=skill_index.pop("description"),
+                               skill_properties=skill_index)
+        oss_api = default_oss()
+        oss_api.put_object(data=file.file, bucket_name="skills", object_name=f"{skill_name}/{file_name}",
+                           override=True)
+        return BaseResponse(code=200, data={"skill_name": skill_name, "file_name": file_name})
+    except Exception as e:
+        logger.error(f'{e.__class__.__name__}: {e}', exc_info=e if log_verbose else None)
+        return BaseResponse(code=500, msg=Message_I18N.COMMON_CALL_FAILED.value)
+    finally:
+        if file:
+            await file.close()
 
 
 async def list_skill_file(skill_name: str = Query(..., description="skill名称")) -> BaseResponse:
@@ -388,3 +455,62 @@ async def download_skill(skill_name: str = Query(..., description="skill名称")
         msg = f"{file_name} 读取文件失败，错误信息是：{e}"
         logger.error(f'{e.__class__.__name__}: {msg}', exc_info=e if log_verbose else None)
         return BaseResponse(code=500, msg=msg)
+
+
+def update_skill(
+        skill_id: int = Body(description="技能id"),
+        skill_title: str = Body(description="技能标题用于展示"),
+        skill_description: str = Body(description="技能描述"),
+        skill_properties: dict = Body(None, description="技能的元数据"),
+        state: str = Body("0BT", description="状态：0BT启用，0BF禁用"),
+) -> BaseResponse:
+    """
+    更新技能
+    """
+    try:
+        update_skill_to_db(
+            skill_id=skill_id,
+            skill_name="",
+            skill_title=skill_title,
+            skill_description=skill_description,
+            skill_properties=skill_properties,
+            state=state,
+        )
+    except Exception as e:
+        msg = f"修改技能出错： {e}"
+        logger.error(f"{e.__class__.__name__}: {msg}", exc_info=e if log_verbose else None)
+        return BaseResponse(code=500, msg=Message_I18N.API_UPDATE_ERROR.value)
+    return BaseResponse(code=200, data={"skill_id": skill_id})
+
+
+def delete_skill(skill_id: int = Query(description="技能id")) -> BaseResponse:
+    """
+    删除技能
+    """
+    try:
+        delete_skill_from_db(skill_id=skill_id)
+    except Exception as e:
+        msg = f"删除技能出错： {e}"
+        logger.error(f"{e.__class__.__name__}: {msg}", exc_info=e if log_verbose else None)
+        return BaseResponse(code=500, msg=Message_I18N.API_DELETE_ERROR.value)
+    return BaseResponse(code=200, data={"skill_id": skill_id})
+
+
+def get_skills(
+        page: int = Query(default=1, description="页码"),
+        size: int = Query(default=10, description="分页大小"),
+        keyword: str = Query(default=None, description="关键字搜索"),
+) -> BaseResponse:
+    """
+    分页查询技能列表
+    """
+    skills, total = get_skill_from_db(page=page, size=min(abs(size), 1000), keyword=keyword)
+    return BaseResponse(code=200, data={"skills": skills, "total": total})
+
+
+def get_skill_detail(skill_id: int = Query(description="技能id")) -> BaseResponse:
+    """
+    获取技能详情
+    """
+    skill = get_skill_detail_from_db(skill_id=skill_id)
+    return BaseResponse(code=200, data={"skill": skill})
