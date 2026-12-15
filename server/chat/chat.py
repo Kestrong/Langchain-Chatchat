@@ -164,12 +164,12 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
             chat_prompt = ChatPromptTemplate.from_messages([input_template])
             memory = ConversationBufferWindowMemory(model_name=model_name, return_messages=False, message_limit=0,
                                                     prompt_length=prompt_length)
-
+        memory.input_key = "input"
         chain = LLMChain(prompt=chat_prompt, llm=model, memory=memory)
 
         # Begin a task that runs in the background.
         task = asyncio.create_task(wrap_done(
-            chain.acall({"input": input_content}, callbacks=callbacks),
+            chain.acall(inputs={"input": input_content, "extra": extra}, callbacks=callbacks),
             callback.done),
         )
 
@@ -198,7 +198,7 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
 
 
 def recommend_question(query: str = Body(..., description="用户输入", examples=["今天天气很好"]),
-                       context: Dict[str, Any] = Body({}, description="额外的属性帮助大模型理解问题和生成内容"),
+                       extra: Dict[str, Any] = Body({}, description="额外的属性帮助大模型理解问题和生成内容"),
                        model_name: str = Body(LLM_MODELS[0], description="LLM模型名称"),
                        prompt: str = Body("default", description="使用的prompt，为空使用默认的")) -> BaseResponse:
     model = get_ChatOpenAI(
@@ -209,9 +209,10 @@ def recommend_question(query: str = Body(..., description="用户输入", exampl
     if prompt is None or prompt.strip() == '':
         prompt = 'default'
     prompt = get_prompt_template('recommend_question', prompt)
-    template = PromptTemplate(input_variables=["question", "context"], template=prompt, template_format="jinja2")
+    template = PromptTemplate.from_template(template=prompt, template_format="jinja2")
     chain = LLMChain(llm=model, prompt=template)
-    result = chain.predict_and_parse(**{"question": query, "context": context})
+    result = chain.predict_and_parse(**{"input":query, "extra": extra})
+    result = parse_llm_token_inner_json(model_name, result).get("answer", [])
     if result and isinstance(result, list):
         if isinstance(result[0], list):
             result = result[0]

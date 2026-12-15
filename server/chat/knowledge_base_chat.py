@@ -192,7 +192,7 @@ async def knowledge_base_chat(query: str = Body(..., description="用户输入",
         if history:  # 优先使用前端传入的历史消息
             if isinstance(history[-1].content, str) and history[-1].content == query:
                 history = history[:-1]
-            memory = ConversationBufferWindowMemory(model_name=model_name, input_key='question',
+            memory = ConversationBufferWindowMemory(model_name=model_name,
                                                     message_limit=max(HISTORY_LEN * 2, len(history) if history else 0),
                                                     prompt_length=prompt_length)
             memory.return_messages = not has_input_memory_key(input_template.input_variables, memory.memory_variables)
@@ -206,22 +206,21 @@ async def knowledge_base_chat(query: str = Body(..., description="用户输入",
         elif conversation_id and history_len > 0:  # 前端要求从数据库取历史消息
             # 根据conversation_id 获取message 列表进而拼凑 memory
             memory = ConversationBufferDBMemory(conversation_id=conversation_id, model_name=model_name,
-                                                input_key='question', prompt_length=prompt_length,
-                                                message_limit=history_len)
+                                                prompt_length=prompt_length, message_limit=history_len)
             memory.return_messages = not has_input_memory_key(input_template.input_variables, memory.memory_variables)
             chat_prompt = ChatPromptTemplate.from_messages(
                 memory.buffer_history(input_template.input_variables) + [input_template])
         else:
             chat_prompt = ChatPromptTemplate.from_messages([input_template])
             memory = ConversationBufferWindowMemory(model_name=model_name, return_messages=False, message_limit=0,
-                                                    prompt_length=prompt_length, input_key='question', )
-
+                                                    prompt_length=prompt_length)
+        memory.input_key = "input"
         chain = LLMChain(prompt=chat_prompt, llm=model, memory=memory)
 
         # Begin a task that runs in the background.
         task = asyncio.create_task(wrap_done(
-            chain.acall({"context": context, "question": input_content}, callbacks=callbacks),
-            callback.done),
+            chain.acall({"context": context, "input": query, "extra": extra},
+                        callbacks=callbacks), callback.done),
         )
 
         task_manager.put(message_id, task)
