@@ -2,15 +2,19 @@
 # 本配置文件支持热加载，修改prompt模板后无需重启服务。
 
 # 推荐问题列表支持的变量：
-#   - context: 上下文信息
-#   - question: 用户提出的问题
+#   - input: 用户提出的问题
+#   - extra: 额外的变量
 
 # LLM对话支持的变量：
 #   - input: 用户输入内容
+#   - history: 用户和LLM的对话历史以字符串形式嵌入提示词
+#   - extra: 额外的变量
 
 # 知识库和搜索引擎对话支持的变量：
 #   - context: 从检索结果拼接的知识文本
-#   - question: 用户提出的问题
+#   - input: 用户提出的问题
+#   - history: 用户和LLM的对话历史以字符串形式嵌入提示词
+#   - extra: 额外的变量
 
 # Agent对话支持的变量：
 
@@ -18,9 +22,10 @@
 #   - skill_names: 可用的技能名称列表
 #   - tools: 可用的工具列表
 #   - tool_names: 可用的工具名称列表
-#   - history: 用户和Agent的对话历史
+#   - history: 用户和Agent的对话历史以字符串形式嵌入提示词
 #   - input: 用户输入内容
 #   - agent_scratchpad: Agent的思维记录
+#   - extra: 额外的变量
 
 PROMPT_TEMPLATES = {
     "recommend_question": {
@@ -29,18 +34,8 @@ PROMPT_TEMPLATES = {
             Your task is to take the following input question and create exactly three additional questions that explore the topic from different dimensions or angles.
             The output must be formatted as a JSON array, containing only three elements, each of which is a string representing a unique question related to the input.
             Example: ["question1", "question2", "question3"], you must follow the format like example strictly, not allowed other format, please in Chinese.
-            Context: {{ context }}\n
-            Question: {{ question }}
-        """,
-        "sql": """
-            Given the following natural language question and the provided context information, expand the question by identifying relevant query scopes and conditions to better capture the user's intent. Consider different aspects that might be of interest based on the question and context. Then, formulate the most pertinent related question that the user might be asking, aiming for greater detail and specificity. Finally, generate an appropriate SQL query that could be executed against a database to retrieve the desired information.
-            Context: {{ context }}\n
-            Question: {{ question }}\n
-            Expand on this question by addressing possible areas of interest, such as time frames, categories, specific metrics, or comparisons, ensuring comprehensive coverage of potential user queries.
-            The output must be formatted as a JSON array, containing only three elements, each of which is a string representing a unique question related to the input.
-            Example: ["question1", "question2", "question3"], you must follow the format like example strictly, not allowed other format, please in Chinese.
-            Context: {{ context }}\n
-            Question: {{ question }}
+            Context: {{ extra }}\n
+            Question: {{ input }}
         """,
     },
     "llm_chat": {
@@ -55,10 +50,6 @@ PROMPT_TEMPLATES = {
             '{{ history }}\n'
             'Human: {{ input }}\n'
             'Assistant:',
-
-        "py":
-            '你是一个聪明的代码助手，请你给我写出简单的py代码。 \n'
-            '{{ input }}',
     },
 
     "completion": {
@@ -66,32 +57,28 @@ PROMPT_TEMPLATES = {
             '请根据上下文内容输出下文. \n'
             'Human: {{ input }}\n'
             'AI:',
-
-        "py":
-            '你是一个聪明的代码助手，请你给我写出简单的py代码。 \n'
-            '{{ input }}',
     },
 
     "knowledge_base_chat": {
         "default":
             '【指令】请仔细阅读提供的文档片段，理解这些文档的内容，然后结合你已有的知识专业的回答问题，不允许在答案中添加编造成分，答案请使用中文。'
             '【文档】{{ context }}\n'
-            '【问题】{{ question }}\n',
+            '【问题】{{ input }}\n',
 
         "empty":  # 搜不到知识库的时候使用
             '请你回答我的问题:\n'
-            '{{ question }}\n\n',
+            '{{ input }}\n\n',
     },
 
     "search_engine_chat": {
         "default":
             '【指令】请仔细阅读提供的文档片段，理解这些文档的内容，然后结合你已有的知识专业的回答问题，不允许在答案中添加编造成分，答案请使用中文。'
             '【文档】{{ context }}\n'
-            '【问题】{{ question }}\n',
+            '【问题】{{ input }}\n',
 
         "empty":  # 搜不到知识库的时候使用
             '请你回答我的问题:\n'
-            '{{ question }}\n\n',
+            '{{ input }}\n\n',
     },
 
     "agent_chat": {

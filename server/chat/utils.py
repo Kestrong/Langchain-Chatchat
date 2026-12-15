@@ -305,7 +305,7 @@ def create_agent_executor(model, memory, skill_names: list, available_tools: lis
         skill_names=skill_names,
         tools=available_tools,
         template_format='jinja2',
-        input_variables=["input", "intermediate_steps"] + memory.memory_variables,
+        input_variables=["input", "intermediate_steps", "extra"] + memory.memory_variables,
         max_context_length=max_token_limit,
     )
     memory.return_messages = not has_input_memory_key(prompt_template.input_variables, memory.memory_variables)

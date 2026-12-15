@@ -161,11 +161,12 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
                                                 model_name=model_name, return_messages=True,
                                                 prompt_length=prompt_length,
                                                 message_limit=history_len)
+        memory.input_key = "input"
         agent_executor = create_agent_executor(model, memory, skill_names, available_tools, input_template)
         while True:
             try:
                 task = asyncio.create_task(wrap_done(
-                    agent_executor.acall({"input": input_content}, callbacks=callbacks, include_run_info=True),
+                    agent_executor.acall({"input": input_content, "extra": extra}, callbacks=callbacks, include_run_info=True),
                     callback.done))
                 break
             except:

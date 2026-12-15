@@ -76,7 +76,7 @@ async def completion(query: str = Body(..., description="用户输入", examples
 
         # Begin a task that runs in the background.
         task = asyncio.create_task(wrap_done(
-            chain.acall({"input": query}, callbacks=callbacks),
+            chain.acall({"input": query, "extra": extra}, callbacks=callbacks),
             callback.done),
         )
         d = {"event": "message", "message_id": message_id, "conversation_id": conversation_id, "answer": ""}
