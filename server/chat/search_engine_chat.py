@@ -22,7 +22,7 @@ from configs import (BING_SEARCH_URL, BING_SUBSCRIPTION_KEY, METAPHOR_API_KEY,
 from server.callback_handler.conversation_callback_handler import ConversationCallbackHandler
 from server.callback_handler.task_callback_handler import TaskCallbackHandler
 from server.callback_handler.token_callback_handler import TokenCallbackHandler
-from server.chat.chat import process_extra
+from server.chat.chat import process_extra, input_extra
 from server.chat.chat_type import ChatType
 from server.chat.task_manager import task_manager
 from server.chat.utils import History, un_format_online_llm_model, parse_llm_token_inner_json, \
@@ -211,7 +211,7 @@ async def search_engine_chat(query: str = Body(..., description="用户输入", 
 
         process_extra(stream=stream, model_name=model_name, extra=extra, conversation_id=conversation_id,
                       assistant_id=assistant_id, request=request)
-
+        new_extra = input_extra(extra)
         model = get_ChatOpenAI(
             model_name=model_name,
             temperature=temperature,
@@ -240,7 +240,7 @@ async def search_engine_chat(query: str = Body(..., description="用户输入", 
         input_content, image_urls, input_len, _ = in_tuple
         input_template = History(role="user", content=prompt_template, ).to_msg_template(format_openai=not un_format,
                                                                                          image_urls=image_urls)
-        prompt_length = input_len + get_tiktoken_num(prompt_template + context)
+        prompt_length = input_len + get_tiktoken_num(prompt_template + context + str(new_extra))
         if history:  # 优先使用前端传入的历史消息
             if isinstance(history[-1].content, str) and history[-1].content == query:
                 history = history[:-1]
@@ -269,7 +269,7 @@ async def search_engine_chat(query: str = Body(..., description="用户输入", 
 
         # Begin a task that runs in the background.
         task = asyncio.create_task(wrap_done(
-            chain.acall({"context": context, "input": query, "extra": extra},
+            chain.acall({"context": context, "input": query, "extra": new_extra},
                         callbacks=callbacks), callback.done),
         )
 

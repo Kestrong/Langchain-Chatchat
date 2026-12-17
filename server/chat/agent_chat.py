@@ -22,7 +22,7 @@ from server.agent.tools_select import get_available_tools
 from server.callback_handler.conversation_callback_handler import ConversationCallbackHandler
 from server.callback_handler.task_callback_handler import TaskCallbackHandler
 from server.callback_handler.token_callback_handler import TokenCallbackHandler
-from server.chat.chat import process_extra
+from server.chat.chat import process_extra, input_extra
 from server.chat.chat_type import ChatType
 from server.chat.customize_agent.customize_agent_type import customize_agent_types
 from server.chat.task_manager import task_manager
@@ -127,7 +127,7 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
 
         process_extra(stream=stream, model_name=model_name, extra=extra, conversation_id=conversation_id,
                       assistant_id=assistant_id, request=request)
-
+        new_extra = input_extra(extra)
         model_container.EXTRA_ARGS.update(extra)
 
         model = get_ChatOpenAI(
@@ -146,7 +146,8 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
         input_content, image_urls, input_len, _ = in_tuple
         input_template = History(role="user", content=prompt_template, ).to_msg_template(format_openai=not un_format,
                                                                                          image_urls=image_urls)
-        prompt_length = input_len + get_tiktoken_num(prompt_template + skills + str(available_tools))
+        prompt_length = input_len + get_tiktoken_num(prompt_template + str(skill_names) + skills + str(available_tools)
+                                                     + str(tool_names) + str(new_extra))
         memory = ConversationBufferWindowMemory(model_name=model_name, return_messages=True,
                                                 message_limit=max(HISTORY_LEN * 2, len(history) if history else 0),
                                                 prompt_length=prompt_length)
@@ -166,7 +167,8 @@ async def agent_chat(query: str = Body(..., description="用户输入", examples
         while True:
             try:
                 task = asyncio.create_task(wrap_done(
-                    agent_executor.acall({"input": input_content, "extra": extra}, callbacks=callbacks, include_run_info=True),
+                    agent_executor.acall({"input": input_content, "extra": new_extra}, callbacks=callbacks,
+                                         include_run_info=True),
                     callback.done))
                 break
             except:

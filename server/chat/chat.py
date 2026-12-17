@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from copy import deepcopy
 from typing import AsyncIterable, Dict, Any
 from typing import List, Optional, Union
 
@@ -51,6 +52,15 @@ def process_extra(stream: bool, model_name: str, conversation_id: Union[str, Non
                         logger.warning(f"conversation_id[{conversation_id}] not found any associate messages")
             else:
                 extra['conversation_id'] = conversation_id
+
+
+def input_extra(extra: dict):
+    if extra:
+        new_extra = deepcopy(extra)
+        new_extra.pop('token_info', None)
+        new_extra.pop('cookie', None)
+        return new_extra
+    return extra
 
 
 async def chat(query: str = Body(..., description="用户输入", examples=["恼羞成怒"]),
@@ -119,8 +129,8 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
             max_tokens = None
 
         process_extra(stream=stream, model_name=model_name, extra=extra, conversation_id=conversation_id,
-                     assistant_id=assistant_id, request=request)
-
+                      assistant_id=assistant_id, request=request)
+        new_extra = input_extra(extra)
         model = get_ChatOpenAI(
             model_name=model_name,
             temperature=temperature,
@@ -137,7 +147,7 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
         input_content, image_urls, input_len, _ = in_tuple
         input_template = History(role="user", content=prompt_template, ).to_msg_template(format_openai=not un_format,
                                                                                          image_urls=image_urls)
-        prompt_length = input_len + get_tiktoken_num(prompt_template)
+        prompt_length = input_len + get_tiktoken_num(prompt_template + str(new_extra))
         if history:  # 优先使用前端传入的历史消息
             history = [History.from_data(h) for h in history]
             if isinstance(history[-1].content, str) and history[-1].content == query:
@@ -169,7 +179,7 @@ async def chat(query: str = Body(..., description="用户输入", examples=["恼
 
         # Begin a task that runs in the background.
         task = asyncio.create_task(wrap_done(
-            chain.acall(inputs={"input": input_content, "extra": extra}, callbacks=callbacks),
+            chain.acall(inputs={"input": input_content, "extra": new_extra}, callbacks=callbacks),
             callback.done),
         )
 
@@ -211,7 +221,7 @@ def recommend_question(query: str = Body(..., description="用户输入", exampl
     prompt = get_prompt_template('recommend_question', prompt)
     template = PromptTemplate.from_template(template=prompt, template_format="jinja2")
     chain = LLMChain(llm=model, prompt=template)
-    result = chain.predict_and_parse(**{"input":query, "extra": extra})
+    result = chain.predict_and_parse(**{"input": query, "extra": extra})
     result = parse_llm_token_inner_json(model_name, result).get("answer", [])
     if result and isinstance(result, list):
         if isinstance(result[0], list):
